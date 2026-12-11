@@ -84,6 +84,14 @@ function build() {
     // gen_random_uuid() and the id columns are uuid, not Better Auth's text ids.
     advanced: {
       database: { generateId: false },
+      // Traffic arrives Cloudflare Tunnel -> nginx -> app, so the socket peer is
+      // always a container address. Without this, Better Auth cannot resolve a
+      // client IP and rate limiting degrades to ONE shared bucket per path -
+      // meaning a single abusive client could lock out every real one.
+      // CF-Connecting-IP is set by Cloudflare; nginx forwards X-Forwarded-For.
+      ipAddress: {
+        ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
+      },
     },
 
     emailAndPassword: {
