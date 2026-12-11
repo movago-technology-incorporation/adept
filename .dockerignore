@@ -1,0 +1,24 @@
+# Keep the build context small and keep secrets out of the image.
+node_modules
+.next
+.git
+.gitignore
+BACKUPS
+.DS_Store
+**/.DS_Store
+npm-debug.log*
+tsconfig.tsbuildinfo
+
+# Never ship local secrets into the build context.
+.env
+.env.*
+!.env.example
+
+# Neon tooling, not used by the self-hosted deployment.
+.neon
+.mcp.json
+
+Dockerfile
+.dockerignore
+README.md
+AGENTS.md

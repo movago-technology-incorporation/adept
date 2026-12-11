@@ -1,0 +1,76 @@
+# Adept Bookkeeping Services - application stack.
+#
+# Infrastructure (Postgres, Dockhand) lives in /opt/adept/infra/compose.yml and
+# owns the `adept-net` network, so the two have independent lifecycles: deploying
+# the app never restarts the database.
+#
+# Exposure policy: nothing is published to a public interface. DOCKER-USER (see
+# /etc/ufw/after.rules) drops every eth0 packet aimed at a container port, so even
+# a 0.0.0.0 publish is unreachable from the internet. Reach is granted by the
+# Tailscale ACL, and public traffic arrives only via Cloudflare.
+#
+# Usage, from /opt/adept/app:
+#   ./deploy/build.sh && ./deploy/up.sh
+#
+# Always start it through up.sh: Compose needs --env-file for the ${...}
+# interpolation in DATABASE_URL below, which env_file does not provide.
+
+name: adept-app
+
+networks:
+  adept-net:
+    name: adept-net
+    external: true
+
+services:
+  app:
+    # Built by deploy/build.sh, which supplies the BuildKit secret and the
+    # host network that `next build` needs to prerender against Postgres.
+    image: adept-app:latest
+    container_name: adept-app
+    restart: unless-stopped
+    # Every real value comes from here at runtime. Nothing is baked into the image.
+    env_file:
+      - /opt/adept/infra/.env
+    environment:
+      NODE_ENV: production
+      # The env file's DATABASE_URL uses the Tailscale address so your Mac and
+      # the image build can both reach Postgres. A container cannot route to the
+      # host's tailnet IP, and it does not need to: on adept-net the database is
+      # simply `postgres`. Values come from the same env file, so there is still
+      # one source of truth and no duplicated secret.
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    # Not published at all: only nginx needs to reach it, over adept-net.
+    expose:
+      - "3000"
+    networks:
+      - adept-net
+    # after() callbacks and in-flight requests get time to finish on SIGTERM.
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  nginx:
+    image: nginx:1.29-alpine
+    container_name: adept-nginx
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/app.conf:/etc/nginx/conf.d/app.conf:ro
+    networks:
+      - adept-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/nginx-health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 10s

@@ -1,14 +1,18 @@
 import { auth } from "@/lib/auth/server";
 import { consumeInvite, findInvite } from "@/lib/invites";
 
-const handler = auth.handler();
-export const { GET, PUT, DELETE, PATCH } = handler;
+// Better Auth exposes a single fetch-style handler for every method, unlike the
+// Neon Auth wrapper which returned an object of per-method handlers.
+const handle = (request: Request) => auth.handler(request);
 
-type Ctx = Parameters<typeof handler.POST>[1];
+export const GET = handle;
+export const PUT = handle;
+export const DELETE = handle;
+export const PATCH = handle;
 
 /** Sign-up is invite-only: it needs a live invite token whose email matches the new account. */
-export async function POST(request: Request, ctx: Ctx) {
-  if (!new URL(request.url).pathname.endsWith("/sign-up/email")) return handler.POST(request, ctx);
+export async function POST(request: Request) {
+  if (!new URL(request.url).pathname.endsWith("/sign-up/email")) return handle(request);
 
   const body = (await request.clone().json().catch(() => ({}))) as { email?: string };
   const invite = await findInvite(request.headers.get("x-invite-token") ?? "");
@@ -18,7 +22,7 @@ export async function POST(request: Request, ctx: Ctx) {
       { status: 403 },
     );
   }
-  const res = await handler.POST(request, ctx);
+  const res = await handle(request);
   if (res.ok) await consumeInvite(invite);
   return res;
 }

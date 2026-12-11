@@ -8,11 +8,15 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-export const BUCKET_NAME = "assets";
+// Bucket name comes from the environment so an existing R2 bucket can keep its
+// name; falls back to the original "assets".
+export const BUCKET_NAME = process.env.R2_BUCKET || "assets";
 
 export const s3 = new S3Client({
   endpoint: process.env.AWS_ENDPOINT_URL_S3,
-  region: process.env.AWS_REGION || "us-east-2",
+  // Cloudflare R2 only accepts the literal region "auto"; anything else fails
+  // the request signature.
+  region: process.env.AWS_REGION || "auto",
   credentials: {
     accessKeyId: process.env.AWS_ACCESS_KEY_ID || "",
     secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || "",

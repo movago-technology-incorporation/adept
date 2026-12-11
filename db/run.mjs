@@ -1,8 +1,8 @@
-// Applies db/*.sql files to Neon over the direct (unpooled) connection.
+// Applies db/*.sql files to Postgres over a direct connection.
 // Usage: node --env-file=.env.local db/run.mjs schema.sql [seed.sql ...]
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { Pool } from "@neondatabase/serverless";
+import { Pool } from "pg";
 
 const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
 if (!url) {
@@ -16,7 +16,11 @@ if (!files.length) {
   process.exit(1);
 }
 
-const pool = new Pool({ connectionString: url });
+const pool = new Pool({
+  connectionString: url,
+  // Managed Postgres needs TLS; the local container does not.
+  ...(process.env.PGSSL === "require" ? { ssl: { rejectUnauthorized: false } } : {}),
+});
 try {
   for (const file of files) {
     const text = await readFile(fileURLToPath(new URL(file, import.meta.url)), "utf8");

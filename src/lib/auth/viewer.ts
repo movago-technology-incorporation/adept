@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { after, connection } from "next/server";
-import { auth } from "./server";
+import { getSession } from "./server";
 import { db } from "../db";
 import { notifyClientRegistered, siteUrl } from "../notify";
 
@@ -20,7 +20,7 @@ export type Viewer =
  */
 export const getViewer = cache(async (): Promise<Viewer | null> => {
   await connection(); // per-request: reads session cookies
-  const { data: session } = await auth.getSession();
+  const session = await getSession();
   const user = session?.user as { id: string; email: string; name?: string; role?: string | null } | undefined;
   if (!user?.email) return null;
 
